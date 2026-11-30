@@ -10,12 +10,23 @@ import { ContinuousCamera } from '@/components/continuous-camera';
 import { PhotoImg } from '@/components/photo-img';
 import { PhotoAnnotator } from '@/components/photo-annotator';
 
-export function PieceEditor({ initial, segments, pieces, plans = [], decisions = DEFAULT_DECISIONS, onSave, onClose }: { initial: Piece; segments: Segment[]; pieces: Piece[]; plans?: PlanSheet[]; decisions?: string[]; onSave: (piece: Piece) => void; onClose: () => void }) {
+export function PieceEditor({ initial, segments, pieces, plans = [], decisions = DEFAULT_DECISIONS, onSave, onClose, onAddSegment }: { onAddSegment?: (segment: Segment) => void; initial: Piece; segments: Segment[]; pieces: Piece[]; plans?: PlanSheet[]; decisions?: string[]; onSave: (piece: Piece) => void; onClose: () => void }) {
   const [piece, setPiece] = useState(() => { initial = initial.code ? initial : { ...initial, condition: decisions[0] ?? 'Aprovado' }; const seg = segments.find(s => s.id === initial.segmentId); return !initial.code && seg ? { ...initial, code: nextCode(seg.prefix, pieces, initial.id) } : initial; });
   const suggested = useRef(initial.code ? '' : piece.code);
   const duplicate = isDuplicateCode(piece.code, pieces, piece.id);
-  function chooseSegment(segmentId: string) {
-    const seg = segments.find(s => s.id === segmentId);
+  const [newSeg, setNewSeg] = useState<{ name: string; prefix: string } | null>(null);
+  function addSegment() {
+    if (!newSeg || !onAddSegment) return;
+    const name = newSeg.name.trim(); const prefix = newSeg.prefix.trim();
+    if (!name) { toast.error('Informe o nome do segmento.'); return; }
+    if (!prefix) { toast.error('Informe o prefixo do segmento.'); return; }
+    if (segments.some(s => s.name.trim().toLowerCase() === name.toLowerCase())) { toast.error('Já existe um segmento com esse nome.'); return; }
+    const seg: Segment = { id: crypto.randomUUID(), name, prefix, color: '#4b5563' };
+    onAddSegment(seg); chooseSegment(seg.id, seg); setNewSeg(null); toast.success('Segmento adicionado');
+  }
+  function chooseSegment(segmentId: string, created?: Segment) {
+    if (segmentId === '__new') { setNewSeg({ name: '', prefix: '' }); return; }
+    const seg = created ?? segments.find(s => s.id === segmentId);
     setPiece(p => { const auto = !p.code.trim() || p.code === suggested.current; const code = auto && seg ? nextCode(seg.prefix, pieces, p.id) : p.code; if (auto) suggested.current = code; return { ...p, segmentId, code }; });
   }
   const setIssue = (id: string, patch: { description?: string; severity?: Severity }) => setPiece(p => ({ ...p, issues: p.issues.map(i => i.id === id ? { ...i, ...patch } : i) }));
@@ -41,7 +52,8 @@ export function PieceEditor({ initial, segments, pieces, plans = [], decisions =
   return <Dialog open onOpenChange={open => { if (!open && !uploading) onClose(); }}><DialogContent className="piece-dialog"><DialogHeader><DialogTitle>{initial.code ? 'Editar peça' : 'Adicionar peça'}</DialogTitle><DialogDescription>Identificação, condição e registro fotográfico.</DialogDescription></DialogHeader>
     <form onSubmit={e => { e.preventDefault(); const message = validatePiece(piece); if (message) { setError(message); return; } onSave({ ...piece, code: piece.code.trim() }); }}>
       <div className="form-grid">
-        <label className="field">Segmento <span className="required">*</span><select autoFocus value={piece.segmentId} onChange={e => chooseSegment(e.target.value)} aria-required="true"><option value="" disabled>Escolha o segmento</option>{segments.map(s => <option key={s.id} value={s.id}>{s.name} ({s.prefix})</option>)}</select></label>
+        <label className="field">Segmento <span className="required">*</span><select autoFocus value={piece.segmentId} onChange={e => chooseSegment(e.target.value)} aria-required="true"><option value="" disabled>Escolha o segmento</option>{segments.map(s => <option key={s.id} value={s.id}>{s.name} ({s.prefix})</option>)}{onAddSegment && <option value="__new">+ Novo segmento…</option>}</select></label>
+        {newSeg && <div className="new-segment"><label className="field">Nome do novo segmento<input autoFocus value={newSeg.name} onChange={e => setNewSeg({ ...newSeg, name: e.target.value })} placeholder="Ex.: Escadas" /></label><label className="field">Prefixo<input value={newSeg.prefix} maxLength={6} onChange={e => setNewSeg({ ...newSeg, prefix: e.target.value.toUpperCase().replace(/[^A-Z0-9]/g, '') })} placeholder="ES" /></label><div className="dialog-actions"><Button type="button" variant="outline" onClick={() => setNewSeg(null)}>Cancelar</Button><Button type="button" onClick={addSegment}><Plus />Adicionar</Button></div></div>}
         <label className="field">Código / número da peça <span className="required">*</span><input value={piece.code} onChange={e => field('code', e.target.value)} placeholder="Ex.: PL-001" aria-required="true" aria-invalid={duplicate} />{duplicate && <span className="field-warning"><AlertTriangle size={13} />Já existe uma peça com este código.</span>}</label>
         <label className="field">Localização / setor<input value={piece.location} onChange={e => field('location', e.target.value)} placeholder="Ex.: Galpão A" /></label>
         <div className="flex min-w-0 flex-col gap-4"><label className="field">Avaliação<select aria-label="Avaliação" value={piece.condition} onChange={e => field('condition', e.target.value)}>{decisionOptions(decisions, piece.condition).map(c => <option key={c}>{c}</option>)}</select></label><label className="field">Quantidade<input type="number" min={1} step={1} value={piece.quantity} onChange={e => field('quantity', Number(e.target.value))} /></label></div>
