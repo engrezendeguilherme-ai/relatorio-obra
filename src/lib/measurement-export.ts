@@ -1,4 +1,4 @@
-import { measurementPieces, measurementTotals, money, quantity, serviceTotals, type Measurement, type MeasurementService } from './measurement-model';
+import { calcLineQuantity, calcTotal, measurementPieces, measurementTotals, money, quantity, serviceTotals, signersOf, type Measurement, type MeasurementService } from './measurement-model';
 import { figureLabel, formatDate } from './report-model';
 import type { Feature } from 'write-excel-file/browser';
 
@@ -71,7 +71,39 @@ export async function measurementPdf(m: Measurement): Promise<Blob> {
   for (const s of m.services) {
     if (s.notes && !s.photos.length) text(`${s.code} — ${s.description}: ${s.notes}`);
   }
-  y += 10; text('CONTRATADA                                      FISCALIZAÇÃO                                      CONTRATANTE', 9, true);
+  // Memória de cálculo e alterações da quantidade contratada (só aparecem quando existem).
+  const withCalc = m.services.filter(s => s.calc?.some(l => l.label || calcLineQuantity(l) !== 0));
+  if (withCalc.length) {
+    pdf.addPage('a4', 'landscape'); y = 16; text('MEMÓRIA DE CÁLCULO', 12, true); y += 2;
+    for (const s of withCalc) {
+      text(`${s.code || '—'} — ${s.description} | Total: ${quantity(calcTotal(s.calc))} ${s.unit}`, 9, true);
+      for (const l of s.calc ?? []) {
+        if (!l.label && calcLineQuantity(l) === 0) continue;
+        const factors = [l.count, l.length, l.width, l.height].filter(v => v != null).map(v => quantity(v as number)).join(' × ') || '—';
+        text(`    ${l.deduct ? '(-) ' : ''}${l.label || 'Medida'}: ${factors} = ${quantity(calcLineQuantity(l))} ${s.unit}`, 8);
+      }
+      y += 1.5;
+    }
+  }
+  const changed = m.services.filter(s => s.changes?.length);
+  if (changed.length) {
+    if (y > 150) { pdf.addPage('a4', 'landscape'); y = 16; } else y += 6;
+    text('ALTERAÇÕES DA QUANTIDADE CONTRATADA', 12, true); y += 1;
+    for (const s of changed) for (const c of s.changes ?? []) text(`${s.code || '—'} — ${s.description}: ${formatDate(c.date)} | ${quantity(c.from)} para ${quantity(c.to)} ${s.unit} | ${c.reason}`, 8);
+  }
+  // Assinaturas: uma coluna por responsável, com linha, nome, registro e função.
+  if (y + 36 > pdf.internal.pageSize.getHeight() - 16) { pdf.addPage('a4', 'landscape'); y = 16; }
+  y += 18;
+  const colWidth = (pdf.internal.pageSize.getWidth() - 24 - 20) / 3;
+  signersOf(m).forEach((signer, i) => {
+    const x = 12 + i * (colWidth + 10), mid = x + colWidth / 2;
+    pdf.setDrawColor(35, 47, 62); pdf.setLineWidth(.3); pdf.line(x, y, x + colWidth, y);
+    pdf.setTextColor(35, 47, 62); pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); if (signer.name) pdf.text(signer.name, mid, y + 5, { align: 'center', maxWidth: colWidth });
+    pdf.setFont('helvetica', 'normal'); pdf.setFontSize(8); if (signer.registry) pdf.text(signer.registry, mid, y + 9.5, { align: 'center', maxWidth: colWidth });
+    const entity = signer.role === 'Contratada' ? m.contractor : signer.role === 'Contratante' ? m.client : '';
+    pdf.text(entity ? `${signer.role} — ${entity}` : signer.role, mid, y + 14, { align: 'center', maxWidth: colWidth });
+  });
+  y += 20;
   if (m.plans?.length) {
     const { planWithMarkers } = await import('./plan-files');
     const pieces = measurementPieces(m);

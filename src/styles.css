@@ -480,10 +480,27 @@
 .measurement-photos { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 16px; }
 .measurement-photos img { width: 100%; height: auto; max-height: 300px; object-fit: contain; border: 1px solid var(--border); }
 .measurement-photos figure { min-width: 0; }
+.measurement-group { margin-top: 20px; }
+.measurement-group-head { padding: 12px 16px; margin-bottom: 10px; background: var(--muted); border-radius: 8px; }
+.measurement-group-head h3 { font-weight: 700; }
+.measurement-group-head h3 span { font-weight: 400; font-size: 13px; color: var(--muted-foreground); }
+.measurement-group-head p { font-size: 13px; margin-top: 4px; overflow-wrap: anywhere; }
+.measurement-warnings { margin: 12px 0; padding: 14px 16px; border: 1px solid var(--border); border-left: 4px solid #d97706; border-radius: 8px; background: var(--surface); }
+.measurement-warnings h3 { font-weight: 700; margin-bottom: 6px; }
+.measurement-warnings li { font-size: 13px; margin-left: 18px; list-style: disc; overflow-wrap: anywhere; }
+.measurement-signers { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 16px; margin-bottom: 8px; }
+.signer-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--border); border-radius: 8px; }
+.calc-line { display: grid; grid-template-columns: minmax(140px,2fr) repeat(4,minmax(70px,1fr)) auto auto auto; gap: 8px; align-items: end; margin-bottom: 8px; }
+.calc-deduct { display: flex; align-items: center; gap: 6px; font-size: 13px; min-height: 40px; }
+.calc-result { font-weight: 650; min-height: 40px; display: flex; align-items: center; white-space: nowrap; }
+.change-list { margin: 8px 0 0 18px; font-size: 13px; list-style: disc; }
 @media(max-width:760px) {
   .measurement-section { padding: 16px; }
   .measurement-service { grid-template-columns: minmax(0,1fr); }
   .measurement-photos { grid-template-columns: minmax(0,1fr); }
+  .measurement-signers { grid-template-columns: minmax(0,1fr); }
+  .calc-line { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .calc-line > :first-child { grid-column: 1 / -1; }
   .measurement-actions > button, .measurement-actions > a { min-height: 44px; }
   .measurement-service-dialog { width: calc(100% - 24px); padding: 18px; }
 }
