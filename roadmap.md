@@ -1,4 +1,6 @@
 # Relatórios de peças
+- [x] Adicionar plantas aos boletins e marcação opcional por serviço, com visualização e exportação.
+- [x] Conferir pins, persistência e documentos no computador e celular.
 - [x] Criar aba de medição de serviços com boletins, cálculos, fotos por serviço e salvamento privado offline/online.
 - [x] Importar os serviços e valores da planilha enviada para continuar o boletim nº 2 (16 serviços, incluindo Outros).
 - [x] Verificar medição no computador e celular, câmera contínua, persistência offline, leitura em outro acesso e exportação PDF/Excel.

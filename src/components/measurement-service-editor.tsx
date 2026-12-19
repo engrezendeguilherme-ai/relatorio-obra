@@ -1,17 +1,21 @@
 import { useRef, useState } from 'react';
-import { Camera, Loader2, Trash2, Upload } from 'lucide-react';
+import { Camera, Loader2, MapPin, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
 import { ContinuousCamera } from './continuous-camera';
-import { compressPhoto } from '@/lib/report-model';
+import { compressPhoto, type Piece, type PlanSheet } from '@/lib/report-model';
+import { PlanBoard } from './plan-board';
 import { money, quantity, serviceTotals, validateService, type MeasurementService } from '@/lib/measurement-model';
 
-export function MeasurementServiceEditor({ service, onChange, onClose }: {
+export function MeasurementServiceEditor({ service, onChange, onClose, plans = [], pieces = [] }: {
+  plans?: PlanSheet[]; pieces?: Piece[];
   service: MeasurementService; onChange: (change: (s: MeasurementService) => MeasurementService) => Promise<void>; onClose: () => void;
 }) {
   const [busy, setBusy] = useState(false), [camera, setCamera] = useState(false), [showError, setShowError] = useState(false);
   const files = useRef<HTMLInputElement>(null), capture = useRef<HTMLInputElement>(null);
+  const [placing, setPlacing] = useState(false), [planId, setPlanId] = useState(service.marker?.planId ?? plans[0]?.id ?? '');
+  const markedPlan = plans.find(p => p.id === service.marker?.planId);
   const t = serviceTotals(service), validation = validateService(service);
   function patch(change: Partial<MeasurementService>) { void onChange(s => ({ ...s, ...change })).catch(() => {}); }
   async function photos(list: File[]) {
@@ -31,6 +35,11 @@ export function MeasurementServiceEditor({ service, onChange, onClose }: {
     </div>
     <div className="measurement-calc"><span>Acumulado atual <b>{quantity(t.current)} {service.unit}</b></span><span>Saldo a medir <b>{quantity(t.balance)} {service.unit}</b></span><span>Valor do período <b>{money(t.periodValue)}</b></span><span>Executado <b>{quantity(t.percent)}%</b></span></div>
     {t.balance < 0 && <p role="alert" className="form-error">A quantidade acumulada ultrapassa a contratada. Confira antes de faturar.</p>}
+    <h3 className="section-title">Localização na planta (opcional)</h3>
+    {!plans.length ? <p className="hint">Anexe uma planta no boletim para sinalizar onde este serviço foi medido.</p> : <>
+      <div className="measurement-actions"><span>{markedPlan ? `Marcado em ${markedPlan.name}` : 'Sem marcação na planta.'}</span><Button type="button" variant="outline" onClick={() => setPlacing(v => !v)}><MapPin />{placing ? 'Fechar planta' : markedPlan ? 'Alterar posição' : 'Marcar na planta'}</Button>{service.marker && <Button type="button" variant="ghost" onClick={() => patch({ marker: null })}>Remover marcação</Button>}</div>
+      {placing && <><p className="hint">Toque onde o serviço foi medido. Aproxime com dois dedos ou com + e −.</p><PlanBoard plans={plans} pieces={pieces} segments={[]} markerLabel="Serviço" planId={planId} onPlanChange={setPlanId} activeId={service.id} onPlace={marker => patch({ marker })} /></>}
+    </>}
     <h3 className="section-title">Fotos da medição ({service.photos.length})</h3>
     <div className="flex flex-wrap gap-2"><Button type="button" variant="outline" disabled={busy} onClick={() => files.current?.click()}>{busy ? <Loader2 className="animate-spin" /> : <Upload />}Anexar fotos</Button><Button type="button" variant="outline" disabled={busy} onClick={() => setCamera(true)}><Camera />Abrir câmera</Button></div>
     <input ref={files} type="file" accept="image/*" multiple hidden aria-label="Fotos do serviço" onChange={e => { void photos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />

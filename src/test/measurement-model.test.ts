@@ -1,7 +1,25 @@
 import { describe, expect, it } from 'vitest';
-import { measurementTotals, newMeasurement, newService, nextMeasurement, serviceTotals, validateMeasurement, validateService } from '@/lib/measurement-model';
+import { measurementPieces, removeMeasurementPlan, measurementTotals, newMeasurement, newService, nextMeasurement, serviceTotals, validateMeasurement, validateService } from '@/lib/measurement-model';
 
 describe('Medição de serviços', () => {
+  it('permite serviços sem planta e mantém localização separada dos valores', () => {
+    const m = { ...newMeasurement(), services: [{ ...newService(), description: 'Pintura', code: '1.01', period: 10 }] };
+    expect(measurementPieces(m)[0]?.marker).toBeNull();
+    const marked = { ...m, services: m.services.map(s => ({ ...s, marker: { planId: 'planta', x: .25, y: .75 } })) };
+    expect(measurementPieces(marked)[0]).toMatchObject({ code: '1.01', marker: { planId: 'planta', x: .25, y: .75 } });
+    expect(measurementTotals(marked)).toEqual(measurementTotals(m));
+  });
+  it('exclui apenas a planta escolhida e suas marcações, preservando serviços e fotos', () => {
+    const m = { ...newMeasurement(), plans: [{ id: 'a', name: 'A', data: 'imagem', width: 1, height: 1 }, { id: 'b', name: 'B', data: 'imagem', width: 1, height: 1 }], services: ['a', 'b'].map(planId => ({ ...newService(), period: 4, photos: [{ id: 'foto', data: 'imagem', caption: 'Medição', width: 1, height: 1 }], marker: { planId, x: .2, y: .3 } })) };
+    const next = removeMeasurementPlan(m, 'a');
+    expect(next.plans?.map(p => p.id)).toEqual(['b']);
+    expect(next.services[0]?.marker).toBeNull();
+    expect(next.services[1]?.marker?.planId).toBe('b');
+    expect(next.services[0]?.photos).toEqual(m.services[0]?.photos);
+    expect(next.services[0]?.period).toBe(4);
+    expect(m.services[0]?.marker?.planId).toBe('a');
+    expect(nextMeasurement(m).services[0]?.marker).toEqual(m.services[0]?.marker);
+  });
   it('calcula quantidades acumuladas, saldo, percentual e valores do serviço', () => {
     const s = { ...newService(), contracted: 44, price: 60, previous: 10, period: 20 };
     expect(serviceTotals(s)).toEqual({ current: 30, balance: 14, percent: 30 / 44 * 100, contractedValue: 2640, previousValue: 600, periodValue: 1200, currentValue: 1800, balanceValue: 840, status: 'Em andamento' });

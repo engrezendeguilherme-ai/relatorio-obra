@@ -1,10 +1,12 @@
-import type { PiecePhoto } from './report-model';
+import type { Piece, PiecePhoto, PlanMarker, PlanSheet } from './report-model';
 
 export interface MeasurementService {
+  marker?: PlanMarker | null;
   id: string; group: string; code: string; description: string; unit: string;
   contracted: number; price: number; previous: number; period: number; notes: string; photos: PiecePhoto[];
 }
 export interface Measurement {
+  plans?: PlanSheet[];
   id: string; work: string; client: string; contractor: string; location: string;
   number: string; order: string; firstDate: string; start: string; end: string;
   retention: number; notes: string; services: MeasurementService[];
@@ -14,6 +16,13 @@ export function newMeasurement(): Measurement {
 }
 export function newService(): MeasurementService {
   return { id: crypto.randomUUID(), group: '', code: '', description: '', unit: 'm²', contracted: 0, price: 0, previous: 0, period: 0, notes: '', photos: [] };
+}
+/** Adapt service locations to the shared zoomable plan and document renderer. */
+export function measurementPieces(m: Measurement): Piece[] {
+  return m.services.map((s, index) => ({ id: s.id, segmentId: 'measurement', code: s.code || String(index + 1), name: s.description, location: '', condition: '', quantity: s.period, notes: s.notes, issues: [], photos: s.photos, marker: s.marker ?? null }));
+}
+export function removeMeasurementPlan(m: Measurement, planId: string): Measurement {
+  return { ...m, plans: (m.plans ?? []).filter(p => p.id !== planId), services: m.services.map(s => s.marker?.planId === planId ? { ...s, marker: null } : s) };
 }
 export const money = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
 export const quantity = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 3 });

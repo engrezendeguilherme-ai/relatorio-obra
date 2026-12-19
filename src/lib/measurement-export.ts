@@ -1,4 +1,4 @@
-import { measurementTotals, money, quantity, serviceTotals, type Measurement, type MeasurementService } from './measurement-model';
+import { measurementPieces, measurementTotals, money, quantity, serviceTotals, type Measurement, type MeasurementService } from './measurement-model';
 import { figureLabel, formatDate } from './report-model';
 
 const columns = ['Item', 'Serviço', 'Unid.', 'Qtd. contratada', 'Preço unit. R$', 'Valor contratado R$', 'Qtd. anterior', 'Qtd. período', 'Qtd. atual', 'Saldo qtd.', '% executado', 'Valor anterior R$', 'Valor período R$', 'Valor atual R$', 'Saldo R$', 'Situação'];
@@ -18,7 +18,8 @@ export async function measurementExcel(m: Measurement): Promise<Blob> {
     ...m.services.map(s => cells([s.group, ...values(s)])), [], cells(['TOTAL GERAL', '', '', '', '', '', t.contracted, '', '', '', '', t.percent, t.previous, t.period, t.current, t.balance]),
     [], cells(['Retenção (%)', m.retention]), cells(['Valor da retenção', t.retained]), cells(['Valor líquido a faturar', t.net]), cells(['Observações', m.notes])];
   const summary = [head(['Grupo', 'Contratado R$', 'Anterior R$', 'Período R$', 'Atual R$', 'Saldo R$', '% executado']), ...measurementGroups(m).map(g => { const x = measurementTotals({ ...m, services: g.services }); return cells([g.group, x.contracted, x.previous, x.period, x.current, x.balance, x.percent]); }), cells(['TOTAL GERAL', t.contracted, t.previous, t.period, t.current, t.balance, t.percent])];
-  return write([{ sheet: 'Medição', data, columns: [24, 12, 50, ...Array.from({ length: 14 }, () => 18)].map(width => ({ width })) }, { sheet: 'Resumo', data: summary }, { sheet: 'Fotos e observações', data: [head(['Grupo', 'Item', 'Serviço', 'Observações', 'Figura', 'Legenda']), ...m.services.flatMap(s => s.photos.length ? s.photos.map((p, i) => cells([s.group, s.code, s.description, s.notes, i + 1, p.caption])) : [cells([s.group, s.code, s.description, s.notes, '', ''])])] }]).toBlob();
+  const locations = [head(['Item', 'Serviço', 'Planta', 'X (%)', 'Y (%)']), ...m.services.map(s => cells([s.code, s.description, (m.plans ?? []).find(p => p.id === s.marker?.planId)?.name ?? '', s.marker ? s.marker.x * 100 : '', s.marker ? s.marker.y * 100 : '']))];
+  return write([{ sheet: 'Localização na planta', data: locations }, { sheet: 'Medição', data, columns: [24, 12, 50, ...Array.from({ length: 14 }, () => 18)].map(width => ({ width })) }, { sheet: 'Resumo', data: summary }, { sheet: 'Fotos e observações', data: [head(['Grupo', 'Item', 'Serviço', 'Observações', 'Figura', 'Legenda']), ...m.services.flatMap(s => s.photos.length ? s.photos.map((p, i) => cells([s.group, s.code, s.description, s.notes, i + 1, p.caption])) : [cells([s.group, s.code, s.description, s.notes, '', ''])])] }]).toBlob();
 }
 export async function measurementPdf(m: Measurement): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
@@ -57,6 +58,21 @@ export async function measurementPdf(m: Measurement): Promise<Blob> {
     if (s.notes && !s.photos.length) text(`${s.code} — ${s.description}: ${s.notes}`);
   }
   y += 10; text('CONTRATADA                                      FISCALIZAÇÃO                                      CONTRATANTE', 9, true);
+  if (m.plans?.length) {
+    const { planWithMarkers } = await import('./plan-files');
+    const pieces = measurementPieces(m);
+    for (const plan of m.plans) {
+      pdf.addPage('a4', 'landscape'); y = 16;
+      text(`PLANTA DA MEDIÇÃO — ${plan.name}`, 12, true);
+      const onPlan = pieces.filter(p => p.marker?.planId === plan.id);
+      text(`${onPlan.length} serviços marcados | B.M. ${m.number}`, 9);
+      const data = await planWithMarkers(plan, onPlan, []);
+      const scale = Math.min(273 / plan.width, (190 - y) / plan.height);
+      const w = plan.width * scale, h = plan.height * scale;
+      pdf.addImage(data, 'JPEG', (297 - w) / 2, y, w, h);
+      if (onPlan.length) { pdf.addPage('a4', 'portrait'); y = 18; text(`SERVIÇOS LOCALIZADOS — ${plan.name}`, 12, true); for (const piece of onPlan) text(`${piece.code} — ${piece.name} | X: ${quantity(piece.marker!.x * 100)}% | Y: ${quantity(piece.marker!.y * 100)}%`, 9); }
+    }
+  }
   let number = 0;
   for (const s of m.services) for (const p of s.photos) {
     pdf.addPage('a4', 'portrait'); y = 18;

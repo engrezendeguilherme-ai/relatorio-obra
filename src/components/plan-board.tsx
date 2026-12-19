@@ -9,7 +9,7 @@ const MAX_ZOOM = 6;
 type Anchor = { rx: number; ry: number; px: number; py: number };
 
 /** Zoomable plan with piece markers. Pinch, wheel or +/− zoom around the touched point. onPlace makes a tap set a position; onSelect opens a marker. */
-export function PlanBoard({ plans, pieces, segments, planId, onPlanChange, activeId, onPlace, onSelect }: { plans: PlanSheet[]; pieces: Piece[]; segments: Segment[]; planId: string; onPlanChange: (id: string) => void; activeId?: string; onPlace?: (m: PlanMarker) => void; onSelect?: (p: Piece) => void }) {
+export function PlanBoard({ plans, pieces, segments, planId, onPlanChange, activeId, onPlace, onSelect, markerLabel = 'Peça' }: { plans: PlanSheet[]; pieces: Piece[]; segments: Segment[]; planId: string; onPlanChange: (id: string) => void; activeId?: string; onPlace?: (m: PlanMarker) => void; onSelect?: (p: Piece) => void; markerLabel?: string }) {
   const [zoom, setZoom] = useState(1);
   const [onlyCritical, setOnlyCritical] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -120,7 +120,7 @@ export function PlanBoard({ plans, pieces, segments, planId, onPlanChange, activ
     <div className="plan-scroll" ref={scrollRef} onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerEnd} onPointerCancel={onPointerEnd}>
       <div className={`plan-sheet ${onPlace ? 'placing' : ''}`} style={{ width: `${zoom * 100}%` }} onClick={e => { if (!onPlace || Date.now() - suppressClickRef.current < 350) return; const r = e.currentTarget.getBoundingClientRect(); onPlace({ planId: plan.id, ...clampMarker((e.clientX - r.left) / r.width, (e.clientY - r.top) / r.height) }); }}>
         <img src={plan.data} alt={plan.name} draggable={false} />
-        {shown.map(p => <button type="button" key={p.id} className={`plan-marker ${hasCritical(p) ? 'critical' : ''} ${p.id === activeId ? 'active' : ''} ${activeId && p.id !== activeId ? 'dim' : ''}`} style={{ left: `${p.marker!.x * 100}%`, top: `${p.marker!.y * 100}%`, ['--marker' as string]: color(p) }} onClick={e => { if (onSelect) { e.stopPropagation(); onSelect(p); } }} aria-label={hasCritical(p) ? `Peça ${p.code} — problema crítico` : `Peça ${p.code}`}><i>{hasCritical(p) ? '!' : null}</i><span>{p.code}</span></button>)}
+        {shown.map(p => <button type="button" key={p.id} className={`plan-marker ${hasCritical(p) ? 'critical' : ''} ${p.id === activeId ? 'active' : ''} ${activeId && p.id !== activeId ? 'dim' : ''}`} style={{ left: `${p.marker!.x * 100}%`, top: `${p.marker!.y * 100}%`, ['--marker' as string]: color(p) }} onClick={e => { if (onSelect) { e.stopPropagation(); onSelect(p); } }} aria-label={hasCritical(p) ? `${markerLabel} ${p.code} — problema crítico` : `${markerLabel} ${p.code}`}><i>{hasCritical(p) ? '!' : null}</i><span>{p.code}</span></button>)}
       </div>
     </div>
     {criticalCount > 0 && <p className="plan-legend"><i className="plan-legend-dot">!</i> Problema crítico — {criticalCount} {criticalCount === 1 ? 'peça' : 'peças'} nesta planta</p>}

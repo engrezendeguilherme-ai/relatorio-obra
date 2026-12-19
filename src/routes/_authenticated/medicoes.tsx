@@ -1,11 +1,12 @@
 import { createFileRoute, Link } from '@tanstack/react-router';
 import { useRef, useState } from 'react';
-import { ArrowLeft, Calculator, Download, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { ArrowLeft, Calculator, Download, MapPin, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
+import { PlanBoard } from '@/components/plan-board';
 import { MeasurementServiceEditor } from '@/components/measurement-service-editor';
 import { measurementsOptions, useMeasurements } from '@/hooks/use-measurements';
-import { measurementTotals, money, newMeasurement, newService, nextMeasurement, quantity, serviceTotals, validateMeasurement, validateService, type Measurement } from '@/lib/measurement-model';
+import { measurementPieces, removeMeasurementPlan, measurementTotals, money, newMeasurement, newService, nextMeasurement, quantity, serviceTotals, validateMeasurement, validateService, type Measurement } from '@/lib/measurement-model';
 import { supabase } from '@/integrations/supabase/client';
 
 export const Route = createFileRoute('/_authenticated/medicoes')({
@@ -33,7 +34,8 @@ function Measurements() {
   const store = useMeasurements(accountId), { id } = Route.useSearch(), navigate = Route.useNavigate();
   const m = store.measurements.find(x => x.id === id);
   const [editing, setEditing] = useState<string | null>(null), [busy, setBusy] = useState('');
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<HTMLInputElement>(null), planInput = useRef<HTMLInputElement>(null);
+  const [planId, setPlanId] = useState('');
   const t = m ? measurementTotals(m) : null;
   const service = m?.services.find(s => s.id === editing);
   const select = (value?: string) => { setEditing(null); void navigate({ search: value ? { id: value } : {} }); };
@@ -48,6 +50,19 @@ function Measurements() {
       if (existing) { select(existing.id); toast.info('Este boletim já foi importado. Seus dados e fotos foram preservados.'); return; }
       await store.save(next); select(next.id); toast.success(`${next.services.length} serviços importados da planilha`);
     } catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível importar a planilha.'); }
+    finally { setBusy(''); }
+  }
+  async function addPlans(files: File[]) {
+    setBusy('plans');
+    try {
+      const { loadPlanFile } = await import('@/lib/plan-files');
+      for (const file of files) {
+        const sheets = await loadPlanFile(file);
+        await update(value => ({ ...value, plans: [...(value.plans ?? []), ...sheets] }));
+        if (sheets[0]) setPlanId(sheets[0].id);
+      }
+      toast.success('Planta anexada ao boletim');
+    } catch { toast.error('Não foi possível anexar a planta. Tente um PDF ou uma imagem.'); }
     finally { setBusy(''); }
   }
   async function exportFile(format: 'PDF' | 'Excel') {
@@ -72,14 +87,19 @@ function Measurements() {
           <label className="field">Retenção contratual (%)<input type="number" min="0" max="100" step="any" inputMode="decimal" value={m.retention} onChange={e => patch({ retention: Number(e.target.value) })} /></label>
           <label className="field full">Observações do boletim<textarea rows={2} value={m.notes} onChange={e => patch({ notes: e.target.value })} /></label>
         </div>{validateMeasurement(m) && <p role="alert" className="form-error mt-3">{validateMeasurement(m)}</p>}</section>
+        <section className="measurement-section"><div className="measurement-actions justify-between"><h2 className="section-title">Planta da medição (opcional)</h2><Button variant="outline" disabled={!!busy} onClick={() => planInput.current?.click()}><Upload />{busy === 'plans' ? 'Anexando planta...' : 'Anexar planta'}</Button></div>
+          <input ref={planInput} type="file" accept="application/pdf,image/*" multiple hidden aria-label="Planta da medição" onChange={e => { void addPlans(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
+          <p className="section-description">Envie um PDF ou imagem. Em “Editar / fotos”, marque onde o serviço foi medido. Toque em um pin para abrir o serviço.</p>
+          {!!m.plans?.length && <><PlanBoard plans={m.plans} pieces={measurementPieces(m)} segments={[]} markerLabel="Serviço" planId={planId} onPlanChange={setPlanId} onSelect={piece => setEditing(piece.id)} /><div className="measurement-actions mt-3">{m.plans.map(plan => <Button key={plan.id} variant="ghost" aria-label={`Excluir planta ${plan.name}`} onClick={() => { if (window.confirm('Excluir esta planta e suas marcações? Os serviços e fotos serão mantidos.')) void update(value => removeMeasurementPlan(value, plan.id)).catch(() => {}); }}><Trash2 />{plan.name}</Button>)}</div></>}
+        </section>
         <section className="measurement-section"><div className="measurement-actions justify-between"><h2 className="section-title">Serviços medidos ({m.services.length})</h2><Button onClick={() => { const s = newService(); void update(value => ({ ...value, services: [...value.services, s] })).then(() => setEditing(s.id)).catch(() => {}); }}><Plus />Adicionar serviço</Button></div><p className="section-description">Abra um serviço para editar quantidades, anexar fotos e colocar legendas.</p>
-          <div className="measurement-services">{m.services.map(s => { const x = serviceTotals(s); return <article className="measurement-service" key={s.id}><div className="min-w-0"><div className="eyebrow">{s.group || 'Sem grupo'} · {s.code || 'Sem item'}</div><h3>{s.description || 'Serviço em preenchimento'}</h3><p>{quantity(s.period)} {s.unit} no período · {money(x.periodValue)} · {s.photos.length} fotos</p><p className={x.balance < 0 ? 'form-error' : 'text-muted-foreground'}>{x.status} · {quantity(x.percent)}% · Saldo: {quantity(x.balance)} {s.unit}</p></div><div className="measurement-actions"><Button variant="outline" aria-label={`Editar serviço ${s.code} ${s.description}`} onClick={() => setEditing(s.id)}><Pencil />Editar / fotos</Button><Button variant="ghost" size="icon" aria-label={`Excluir serviço ${s.code} ${s.description}`} onClick={() => { if (window.confirm('Excluir este serviço e suas fotos?')) void update(value => ({ ...value, services: value.services.filter(item => item.id !== s.id) })).catch(() => {}); }}><Trash2 /></Button></div></article>; })}</div>
+          <div className="measurement-services">{m.services.map(s => { const x = serviceTotals(s); return <article className="measurement-service" key={s.id}><div className="min-w-0"><div className="eyebrow">{s.group || 'Sem grupo'} · {s.code || 'Sem item'}</div><h3>{s.description || 'Serviço em preenchimento'}</h3><p>{s.marker && <span><MapPin className="inline h-4 w-4" /> Marcado na planta · </span>}{quantity(s.period)} {s.unit} no período · {money(x.periodValue)} · {s.photos.length} fotos</p><p className={x.balance < 0 ? 'form-error' : 'text-muted-foreground'}>{x.status} · {quantity(x.percent)}% · Saldo: {quantity(x.balance)} {s.unit}</p></div><div className="measurement-actions"><Button variant="outline" aria-label={`Editar serviço ${s.code} ${s.description}`} onClick={() => setEditing(s.id)}><Pencil />Editar / fotos</Button><Button variant="ghost" size="icon" aria-label={`Excluir serviço ${s.code} ${s.description}`} onClick={() => { if (window.confirm('Excluir este serviço e suas fotos?')) void update(value => ({ ...value, services: value.services.filter(item => item.id !== s.id) })).catch(() => {}); }}><Trash2 /></Button></div></article>; })}</div>
         </section>
         {t && <section className="measurement-section"><h2 className="section-title">Resumo financeiro</h2><div className="measurement-calc">{[['Contratado', t.contracted], ['Acumulado anterior', t.previous], ['Medição do período', t.period], ['Acumulado atual', t.current], ['Saldo a medir', t.balance], ['Retenção', t.retained], ['Líquido a faturar', t.net]].map(([label, value]) => <span key={String(label)}>{label}<b>{money(Number(value))}</b></span>)}</div><p className="hint mt-3">Todos os grupos entram nos totais. O PDF inclui as fotos; o Excel traz serviços, resumo e legendas.</p></section>}
         <div className="measurement-actions"><Button disabled={!!busy || !m.services.length} onClick={() => void exportFile('PDF')}><Download />{busy === 'PDF' ? 'Gerando PDF...' : 'Baixar PDF com fotos'}</Button><Button variant="outline" disabled={!!busy || !m.services.length} onClick={() => void exportFile('Excel')}><Download />{busy === 'Excel' ? 'Gerando Excel...' : 'Baixar Excel'}</Button><Button variant="outline" disabled={!!busy || store.status !== 'saved'} onClick={() => { if (window.confirm('Criar o próximo boletim com o acumulado atual como anterior? Quantidades do novo período e fotos começam vazias.')) void create(nextMeasurement(m)); }}>Criar próximo período</Button></div>
       </>}
       <p className="local-note mt-6">Medições e fotos são privadas da sua conta, salvas primeiro no aparelho e sincronizadas quando a conexão volta.</p>
     </main>
-    {m && service && <MeasurementServiceEditor service={service} onClose={() => setEditing(null)} onChange={fn => update(value => ({ ...value, services: value.services.map(s => s.id === service.id ? fn(s) : s) }))} />}
+    {m && service && <MeasurementServiceEditor key={service.id} plans={m.plans ?? []} pieces={measurementPieces(m)} service={service} onClose={() => setEditing(null)} onChange={fn => update(value => ({ ...value, services: value.services.map(s => s.id === service.id ? fn(s) : s) }))} />}
   </>;
 }
