@@ -1,5 +1,6 @@
 import { measurementPieces, measurementTotals, money, quantity, serviceTotals, type Measurement, type MeasurementService } from './measurement-model';
 import { figureLabel, formatDate } from './report-model';
+import type { Feature } from 'write-excel-file/browser';
 
 const columns = ['Item', 'Serviço', 'Unid.', 'Qtd. contratada', 'Preço unit. R$', 'Valor contratado R$', 'Qtd. anterior', 'Qtd. período', 'Qtd. atual', 'Saldo qtd.', '% executado', 'Valor anterior R$', 'Valor período R$', 'Valor atual R$', 'Saldo R$', 'Situação'];
 function values(s: MeasurementService): (string | number)[] {
@@ -11,15 +12,28 @@ export function measurementGroups(m: Measurement) {
 }
 export async function measurementExcel(m: Measurement): Promise<Blob> {
   const { default: write } = await import('write-excel-file/browser');
-  const head = (v: string[]) => v.map(value => ({ value, fontWeight: 'bold' as const, backgroundColor: '#E8EDF5' }));
-  const cells = (v: (string | number)[]) => v.map(value => ({ value }));
-  const t = measurementTotals(m);
-  const data = [head(['BOLETIM DE MEDIÇÃO DE SERVIÇOS']), cells(['Obra', m.work]), cells(['Contratante', m.client]), cells(['Contratada', m.contractor]), cells(['Local', m.location]), cells(['B.M. Nº', m.number, 'Ordem de serviço', m.order]), cells(['Data da 1ª medição', formatDate(m.firstDate)]), cells(['Período', `${formatDate(m.start)} a ${formatDate(m.end)}`]), [], head(['Grupo', ...columns]),
-    ...m.services.map(s => cells([s.group, ...values(s)])), [], cells(['TOTAL GERAL', '', '', '', '', '', t.contracted, '', '', '', '', t.percent, t.previous, t.period, t.current, t.balance]),
-    [], cells(['Retenção (%)', m.retention]), cells(['Valor da retenção', t.retained]), cells(['Valor líquido a faturar', t.net]), cells(['Observações', m.notes])];
-  const summary = [head(['Grupo', 'Contratado R$', 'Anterior R$', 'Período R$', 'Atual R$', 'Saldo R$', '% executado']), ...measurementGroups(m).map(g => { const x = measurementTotals({ ...m, services: g.services }); return cells([g.group, x.contracted, x.previous, x.period, x.current, x.balance, x.percent]); }), cells(['TOTAL GERAL', t.contracted, t.previous, t.period, t.current, t.balance, t.percent])];
-  const locations = [head(['Item', 'Serviço', 'Planta', 'X (%)', 'Y (%)']), ...m.services.map(s => cells([s.code, s.description, (m.plans ?? []).find(p => p.id === s.marker?.planId)?.name ?? '', s.marker ? s.marker.x * 100 : '', s.marker ? s.marker.y * 100 : '']))];
-  return write([{ sheet: 'Localização na planta', data: locations }, { sheet: 'Medição', data, columns: [24, 12, 50, ...Array.from({ length: 14 }, () => 18)].map(width => ({ width })) }, { sheet: 'Resumo', data: summary }, { sheet: 'Fotos e observações', data: [head(['Grupo', 'Item', 'Serviço', 'Observações', 'Figura', 'Legenda']), ...m.services.flatMap(s => s.photos.length ? s.photos.map((p, i) => cells([s.group, s.code, s.description, s.notes, i + 1, p.caption])) : [cells([s.group, s.code, s.description, s.notes, '', ''])])] }]).toBlob();
+  const { measurementWorkbook } = await import('./measurement-workbook');
+  const { findElement, replaceElement, getSelfClosingTagMarkup, getOrderOfSiblings, insertElementMarkupAccordingToOrderOfSiblings, appendMarkupInsideElement } = await import('write-excel-file/utility');
+  function setElement(xml: string, tag: string, markup: string, file: 'xl/workbook.xml' | 'xl/worksheets/sheet{id}.xml', parent: string) {
+    const found = findElement(xml, tag);
+    if (found) return replaceElement(xml, found, markup);
+    const order = getOrderOfSiblings(file, parent);
+    if (!order) throw new Error('Não foi possível configurar a planilha.');
+    return insertElementMarkupAccordingToOrderOfSiblings(xml, markup, order, parent);
+  }
+  const printing: Feature<File | Blob | ArrayBuffer> = { files: { transform: {
+    'xl/workbook.xml': { transform: xml => setElement(xml, 'calcPr', getSelfClosingTagMarkup('calcPr', { calcMode: 'auto', fullCalcOnLoad: 1, forceFullCalc: 1 }), 'xl/workbook.xml', 'workbook') },
+    'xl/worksheets/sheet{id}.xml': {
+      transformElementAttributes: (tag, attributes) => tag === 'pageSetup' ? { ...attributes, paperSize: 9, fitToWidth: 1, fitToHeight: 0 } : attributes,
+      transform: xml => {
+        const setup = getSelfClosingTagMarkup('pageSetUpPr', { fitToPage: 1 });
+        if (findElement(xml, 'pageSetUpPr')) return setElement(xml, 'pageSetUpPr', setup, 'xl/worksheets/sheet{id}.xml', 'worksheet');
+        const properties = findElement(xml, 'sheetPr');
+        return properties ? appendMarkupInsideElement(xml, properties, setup) : setElement(xml, 'sheetPr', `<sheetPr>${setup}</sheetPr>`, 'xl/worksheets/sheet{id}.xml', 'worksheet');
+      },
+    },
+  } } };
+  return write(measurementWorkbook(m), { fontFamily: 'Arial', fontSize: 10, features: [printing] }).toBlob();
 }
 export async function measurementPdf(m: Measurement): Promise<Blob> {
   const { jsPDF } = await import('jspdf');
