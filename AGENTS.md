@@ -46,3 +46,5 @@ use the editor.
 - Version inspection settings and append newly introduced choices once through a pure upgrade helper; this preserves custom choices and allows later removal without restoring them on reload.
 - Read-only sharing uses hashed random capabilities in owner-only rows, a narrow read RPC, and short-lived signed photo URLs scoped to the authorized payload; anonymous visitors never receive edit privileges or access to other account records.
 - Continuous camera capture uses a component-owned media stream stopped on unmount; append each compressed photo independently without closing the piece editor.
+
+- Service measurements use their own account-scoped offline-first record, with pure shared calculations and action-loaded spreadsheet/PDF helpers; keeps inspection data independent and financial totals consistent.

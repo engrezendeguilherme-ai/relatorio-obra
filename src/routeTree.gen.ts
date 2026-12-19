@@ -13,6 +13,7 @@ import { Route as AuthenticatedRouteRouteImport } from './routes/_authenticated/
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as AuthenticatedIndexRouteImport } from './routes/_authenticated/index'
 import { Route as AuthenticatedGerenciamentoRouteImport } from './routes/_authenticated/gerenciamento'
+import { Route as AuthenticatedMedicoesRouteImport } from './routes/_authenticated/medicoes'
 import { Route as AuthenticatedRelatoriosRouteImport } from './routes/_authenticated/relatorios'
 import { Route as ConsultaTokenRouteImport } from './routes/consulta.$token'
 import { Route as AuthenticatedCorrecaoIdRouteImport } from './routes/_authenticated/correcao.$id'
@@ -37,6 +38,11 @@ const AuthenticatedGerenciamentoRoute =
     path: '/gerenciamento',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedMedicoesRoute = AuthenticatedMedicoesRouteImport.update({
+  id: '/medicoes',
+  path: '/medicoes',
+  getParentRoute: () => AuthenticatedRouteRoute,
+} as any)
 const AuthenticatedRelatoriosRoute = AuthenticatedRelatoriosRouteImport.update({
   id: '/relatorios',
   path: '/relatorios',
@@ -57,6 +63,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AuthenticatedIndexRoute
   '/auth': typeof AuthRoute
   '/gerenciamento': typeof AuthenticatedGerenciamentoRoute
+  '/medicoes': typeof AuthenticatedMedicoesRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/consulta/$token': typeof ConsultaTokenRoute
   '/correcao/$id': typeof AuthenticatedCorrecaoIdRoute
@@ -64,6 +71,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/auth': typeof AuthRoute
   '/gerenciamento': typeof AuthenticatedGerenciamentoRoute
+  '/medicoes': typeof AuthenticatedMedicoesRoute
   '/relatorios': typeof AuthenticatedRelatoriosRoute
   '/consulta/$token': typeof ConsultaTokenRoute
   '/': typeof AuthenticatedIndexRoute
@@ -74,6 +82,7 @@ export interface FileRoutesById {
   '/_authenticated': typeof AuthenticatedRouteRouteWithChildren
   '/auth': typeof AuthRoute
   '/_authenticated/gerenciamento': typeof AuthenticatedGerenciamentoRoute
+  '/_authenticated/medicoes': typeof AuthenticatedMedicoesRoute
   '/_authenticated/relatorios': typeof AuthenticatedRelatoriosRoute
   '/consulta/$token': typeof ConsultaTokenRoute
   '/_authenticated/': typeof AuthenticatedIndexRoute
@@ -85,6 +94,7 @@ export interface FileRouteTypes {
     | '/'
     | '/auth'
     | '/gerenciamento'
+    | '/medicoes'
     | '/relatorios'
     | '/consulta/$token'
     | '/correcao/$id'
@@ -92,6 +102,7 @@ export interface FileRouteTypes {
   to:
     | '/auth'
     | '/gerenciamento'
+    | '/medicoes'
     | '/relatorios'
     | '/consulta/$token'
     | '/'
@@ -101,6 +112,7 @@ export interface FileRouteTypes {
     | '/_authenticated'
     | '/auth'
     | '/_authenticated/gerenciamento'
+    | '/_authenticated/medicoes'
     | '/_authenticated/relatorios'
     | '/consulta/$token'
     | '/_authenticated/'
@@ -143,6 +155,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedGerenciamentoRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/medicoes': {
+      id: '/_authenticated/medicoes'
+      path: '/medicoes'
+      fullPath: '/medicoes'
+      preLoaderRoute: typeof AuthenticatedMedicoesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/relatorios': {
       id: '/_authenticated/relatorios'
       path: '/relatorios'
@@ -169,6 +188,7 @@ declare module '@tanstack/react-router' {
 
 interface AuthenticatedRouteRouteChildren {
   AuthenticatedGerenciamentoRoute: typeof AuthenticatedGerenciamentoRoute
+  AuthenticatedMedicoesRoute: typeof AuthenticatedMedicoesRoute
   AuthenticatedRelatoriosRoute: typeof AuthenticatedRelatoriosRoute
   AuthenticatedIndexRoute: typeof AuthenticatedIndexRoute
   AuthenticatedCorrecaoIdRoute: typeof AuthenticatedCorrecaoIdRoute
@@ -176,6 +196,7 @@ interface AuthenticatedRouteRouteChildren {
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedGerenciamentoRoute: AuthenticatedGerenciamentoRoute,
+  AuthenticatedMedicoesRoute: AuthenticatedMedicoesRoute,
   AuthenticatedRelatoriosRoute: AuthenticatedRelatoriosRoute,
   AuthenticatedIndexRoute: AuthenticatedIndexRoute,
   AuthenticatedCorrecaoIdRoute: AuthenticatedCorrecaoIdRoute,

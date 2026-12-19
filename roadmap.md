@@ -1,4 +1,7 @@
 # Relatórios de peças
+- [x] Criar aba de medição de serviços com boletins, cálculos, fotos por serviço e salvamento privado offline/online.
+- [x] Importar os serviços e valores da planilha enviada para continuar o boletim nº 2 (16 serviços, incluindo Outros).
+- [x] Verificar medição no computador e celular, câmera contínua, persistência offline, leitura em outro acesso e exportação PDF/Excel.
 - [x] Acrescentar “Necessita retoque” e “Soldagem irregular” às avaliações, preservando opções personalizadas e registros existentes.
 - [ ] Câmera contínua com fotos separadas e legendas posteriores.
 - [ ] Atualizar o mesmo relatório salvo sem duplicar, mantendo backups anteriores.

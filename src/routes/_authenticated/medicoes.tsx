@@ -1,0 +1,85 @@
+import { createFileRoute, Link } from '@tanstack/react-router';
+import { useRef, useState } from 'react';
+import { ArrowLeft, Calculator, Download, Pencil, Plus, Save, Trash2, Upload } from 'lucide-react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import { MeasurementServiceEditor } from '@/components/measurement-service-editor';
+import { measurementsOptions, useMeasurements } from '@/hooks/use-measurements';
+import { measurementTotals, money, newMeasurement, newService, nextMeasurement, quantity, serviceTotals, validateMeasurement, validateService, type Measurement } from '@/lib/measurement-model';
+import { supabase } from '@/integrations/supabase/client';
+
+export const Route = createFileRoute('/_authenticated/medicoes')({
+  validateSearch: (s: Record<string, unknown>): { id?: string } => typeof s['id'] === 'string' ? { id: s['id'] } : {},
+  loader: async ({ context }) => {
+    const { data } = await supabase.auth.getSession();
+    const accountId = data.session?.user.id ?? '';
+    await context.queryClient.ensureQueryData(measurementsOptions(accountId));
+    return { accountId };
+  },
+  head: () => ({ meta: [
+    { title: 'Medição de serviços | Relatórios da estrutura metálica' },
+    { name: 'description', content: 'Boletins de medição com quantidades, valores, acumulados e fotos dos serviços.' },
+    { property: 'og:title', content: 'Medição de serviços' }, { property: 'og:description', content: 'Registre serviços medidos e suas fotos com salvamento privado.' },
+    { property: 'og:type', content: 'website' }, { name: 'twitter:card', content: 'summary_large_image' },
+  ] }),
+  pendingComponent: () => <main className="workspace"><p role="status">Abrindo suas medições...</p></main>,
+  errorComponent: () => <main className="workspace"><h1>Não foi possível abrir as medições</h1><p>Verifique sua conexão e tente novamente. Nenhum boletim foi substituído.</p><Button onClick={() => window.location.reload()}>Tentar novamente</Button><Button asChild variant="outline"><Link to="/">Voltar ao relatório</Link></Button></main>,
+  notFoundComponent: () => <main className="workspace"><h1>Medição não encontrada</h1><Link to="/medicoes">Ver medições</Link></main>,
+  component: Measurements,
+});
+
+function Measurements() {
+  const { accountId } = Route.useLoaderData();
+  const store = useMeasurements(accountId), { id } = Route.useSearch(), navigate = Route.useNavigate();
+  const m = store.measurements.find(x => x.id === id);
+  const [editing, setEditing] = useState<string | null>(null), [busy, setBusy] = useState('');
+  const input = useRef<HTMLInputElement>(null);
+  const t = m ? measurementTotals(m) : null;
+  const service = m?.services.find(s => s.id === editing);
+  const select = (value?: string) => { setEditing(null); void navigate({ search: value ? { id: value } : {} }); };
+  const update = (fn: (value: Measurement) => Measurement) => m ? store.update(m.id, fn) : Promise.reject(new Error('Boletim não encontrado.'));
+  const patch = (change: Partial<Measurement>) => { void update(value => ({ ...value, ...change })).catch(() => {}); };
+  async function create(next = newMeasurement()) { try { await store.save(next); select(next.id); } catch { toast.error('Não foi possível salvar o boletim no aparelho.'); } }
+  async function importFile(file: File) {
+    setBusy('import');
+    try {
+      const { importMeasurement } = await import('@/lib/measurement-import'); const next = await importMeasurement(file);
+      const existing = store.measurements.find(x => x.work === next.work && x.number === next.number && x.order === next.order && x.start === next.start && x.end === next.end);
+      if (existing) { select(existing.id); toast.info('Este boletim já foi importado. Seus dados e fotos foram preservados.'); return; }
+      await store.save(next); select(next.id); toast.success(`${next.services.length} serviços importados da planilha`);
+    } catch (error) { toast.error(error instanceof Error ? error.message : 'Não foi possível importar a planilha.'); }
+    finally { setBusy(''); }
+  }
+  async function exportFile(format: 'PDF' | 'Excel') {
+    if (!m) return;
+    const error = validateMeasurement(m) ?? m.services.map(validateService).find(Boolean);
+    if (error) { toast.error(error); return; }
+    setBusy(format);
+    try { const exports = await import('@/lib/measurement-export'); const blob = format === 'PDF' ? await exports.measurementPdf(m) : await exports.measurementExcel(m);
+      const { deliverFile } = await import('@/lib/report-export'); await deliverFile(blob, `Boletim-${m.number || 'medicao'}.${format === 'PDF' ? 'pdf' : 'xlsx'}`);
+    } catch { toast.error('Não foi possível gerar o arquivo. Tente novamente.'); }
+    finally { setBusy(''); }
+  }
+  return <><header className="app-header"><div className="header-inner"><div className="brand"><div className="brand-symbol"><Calculator /></div><div><div className="brand-name">Medição de serviços</div><div className="brand-subtitle">Boletins e registros fotográficos</div></div></div><Button asChild variant="outline"><Link to="/"><ArrowLeft />Voltar ao relatório</Link></Button></div></header>
+    <main className="workspace measurement-workspace"><div className="page-heading"><div><h1>{m ? `Boletim de medição nº ${m.number || '—'}` : 'Suas medições'}</h1><p>Registre quantidades e fotos. Os valores são calculados automaticamente.</p></div><span role="status" className="save-status">{store.status === 'saved' ? 'Salvo neste aparelho' : store.status === 'saving' ? 'Salvando no aparelho...' : 'Falha no salvamento'}</span></div>
+      {store.error && <div role="alert" className="form-error"><p>{store.error}</p><Button variant="outline" onClick={() => void store.retry().catch(() => {})}><Save />Tentar salvar novamente</Button></div>}
+      <nav className="measurement-actions" aria-label="Ações da medição"><Button variant="outline" onClick={() => select()}>Todos os boletins</Button><Button onClick={() => void create()} disabled={!!busy}><Plus />Novo boletim</Button><Button variant="outline" onClick={() => input.current?.click()} disabled={!!busy}><Upload />{busy === 'import' ? 'Importando...' : 'Importar planilha'}</Button></nav>
+      <input ref={input} type="file" accept=".xlsx" hidden aria-label="Planilha de medição" onChange={e => { const f = e.target.files?.[0]; if (f) void importFile(f); e.target.value = ''; }} />
+      {!m ? <>{id && <p role="alert">O boletim selecionado não foi encontrado.</p>}{!store.measurements.length ? <section className="empty-pieces"><Calculator size={32} /><h2>Nenhuma medição cadastrada</h2><p>Importe a planilha enviada ou comece um boletim vazio. Suas inspeções permanecem separadas.</p></section> : <div className="archive-grid">{store.measurements.map(item => <article className="archive-card" key={item.id}><h2>{item.work || 'Obra não informada'}</h2><p>B.M. nº {item.number} · {item.services.length} serviços · {item.services.reduce((n, s) => n + s.photos.length, 0)} fotos</p><p className="font-semibold mt-2">Período: {money(measurementTotals(item).period)}</p><div className="measurement-actions mt-4"><Button asChild variant="outline"><Link to="/medicoes" search={{ id: item.id }}><Pencil />Abrir boletim</Link></Button><Button variant="ghost" aria-label={`Excluir boletim ${item.number} de ${item.work}`} onClick={() => { if (window.confirm('Excluir este boletim e suas fotos? Esta ação não pode ser desfeita.')) void store.remove(item.id).catch(() => {}); }}><Trash2 />Excluir</Button></div></article>)}</div>}</> : <>
+        <section className="measurement-section"><h2 className="section-title">Dados do boletim</h2><div className="form-grid">
+          {([['work', 'Obra'], ['client', 'Contratante'], ['contractor', 'Contratada'], ['location', 'Local'], ['number', 'Número do boletim'], ['order', 'Ordem de serviço nº']] as const).map(([key, label]) => <label className="field" key={key}>{label}<input value={m[key]} onChange={e => patch({ [key]: e.target.value })} /></label>)}
+          {([['firstDate', 'Data da primeira medição'], ['start', 'Início do período'], ['end', 'Fim do período']] as const).map(([key, label]) => <label className="field" key={key}>{label}<input type="date" value={m[key]} onChange={e => patch({ [key]: e.target.value })} /></label>)}
+          <label className="field">Retenção contratual (%)<input type="number" min="0" max="100" step="any" inputMode="decimal" value={m.retention} onChange={e => patch({ retention: Number(e.target.value) })} /></label>
+          <label className="field full">Observações do boletim<textarea rows={2} value={m.notes} onChange={e => patch({ notes: e.target.value })} /></label>
+        </div>{validateMeasurement(m) && <p role="alert" className="form-error mt-3">{validateMeasurement(m)}</p>}</section>
+        <section className="measurement-section"><div className="measurement-actions justify-between"><h2 className="section-title">Serviços medidos ({m.services.length})</h2><Button onClick={() => { const s = newService(); void update(value => ({ ...value, services: [...value.services, s] })).then(() => setEditing(s.id)).catch(() => {}); }}><Plus />Adicionar serviço</Button></div><p className="section-description">Abra um serviço para editar quantidades, anexar fotos e colocar legendas.</p>
+          <div className="measurement-services">{m.services.map(s => { const x = serviceTotals(s); return <article className="measurement-service" key={s.id}><div className="min-w-0"><div className="eyebrow">{s.group || 'Sem grupo'} · {s.code || 'Sem item'}</div><h3>{s.description || 'Serviço em preenchimento'}</h3><p>{quantity(s.period)} {s.unit} no período · {money(x.periodValue)} · {s.photos.length} fotos</p><p className={x.balance < 0 ? 'form-error' : 'text-muted-foreground'}>{x.status} · {quantity(x.percent)}% · Saldo: {quantity(x.balance)} {s.unit}</p></div><div className="measurement-actions"><Button variant="outline" aria-label={`Editar serviço ${s.code} ${s.description}`} onClick={() => setEditing(s.id)}><Pencil />Editar / fotos</Button><Button variant="ghost" size="icon" aria-label={`Excluir serviço ${s.code} ${s.description}`} onClick={() => { if (window.confirm('Excluir este serviço e suas fotos?')) void update(value => ({ ...value, services: value.services.filter(item => item.id !== s.id) })).catch(() => {}); }}><Trash2 /></Button></div></article>; })}</div>
+        </section>
+        {t && <section className="measurement-section"><h2 className="section-title">Resumo financeiro</h2><div className="measurement-calc">{[['Contratado', t.contracted], ['Acumulado anterior', t.previous], ['Medição do período', t.period], ['Acumulado atual', t.current], ['Saldo a medir', t.balance], ['Retenção', t.retained], ['Líquido a faturar', t.net]].map(([label, value]) => <span key={String(label)}>{label}<b>{money(Number(value))}</b></span>)}</div><p className="hint mt-3">Todos os grupos entram nos totais. O PDF inclui as fotos; o Excel traz serviços, resumo e legendas.</p></section>}
+        <div className="measurement-actions"><Button disabled={!!busy || !m.services.length} onClick={() => void exportFile('PDF')}><Download />{busy === 'PDF' ? 'Gerando PDF...' : 'Baixar PDF com fotos'}</Button><Button variant="outline" disabled={!!busy || !m.services.length} onClick={() => void exportFile('Excel')}><Download />{busy === 'Excel' ? 'Gerando Excel...' : 'Baixar Excel'}</Button><Button variant="outline" disabled={!!busy || store.status !== 'saved'} onClick={() => { if (window.confirm('Criar o próximo boletim com o acumulado atual como anterior? Quantidades do novo período e fotos começam vazias.')) void create(nextMeasurement(m)); }}>Criar próximo período</Button></div>
+      </>}
+      <p className="local-note mt-6">Medições e fotos são privadas da sua conta, salvas primeiro no aparelho e sincronizadas quando a conexão volta.</p>
+    </main>
+    {m && service && <MeasurementServiceEditor service={service} onClose={() => setEditing(null)} onChange={fn => update(value => ({ ...value, services: value.services.map(s => s.id === service.id ? fn(s) : s) }))} />}
+  </>;
+}
