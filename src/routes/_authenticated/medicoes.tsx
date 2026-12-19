@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button';
 import { PlanBoard } from '@/components/plan-board';
 import { MeasurementServiceEditor } from '@/components/measurement-service-editor';
 import { measurementsOptions, useMeasurements } from '@/hooks/use-measurements';
-import { measurementPieces, removeMeasurementPlan, measurementTotals, money, newMeasurement, newService, nextMeasurement, quantity, serviceTotals, validateMeasurement, validateService, type Measurement } from '@/lib/measurement-model';
+import { measurementSuggestions, measurementPieces, removeMeasurementPlan, measurementTotals, money, newMeasurement, newService, nextMeasurement, quantity, serviceTotals, validateMeasurement, validateService, type Measurement } from '@/lib/measurement-model';
 import { supabase } from '@/integrations/supabase/client';
 
 export const Route = createFileRoute('/_authenticated/medicoes')({
@@ -100,6 +100,6 @@ function Measurements() {
       </>}
       <p className="local-note mt-6">Medições e fotos são privadas da sua conta, salvas primeiro no aparelho e sincronizadas quando a conexão volta.</p>
     </main>
-    {m && service && <MeasurementServiceEditor key={service.id} plans={m.plans ?? []} pieces={measurementPieces(m)} service={service} onClose={() => setEditing(null)} onChange={fn => update(value => ({ ...value, services: value.services.map(s => s.id === service.id ? fn(s) : s) }))} />}
+    {m && service && <MeasurementServiceEditor key={service.id} suggestions={measurementSuggestions(store.measurements)} plans={m.plans ?? []} pieces={measurementPieces(m)} service={service} onClose={() => setEditing(null)} onChange={fn => update(value => ({ ...value, services: value.services.map(s => s.id === service.id ? fn(s) : s) }))} />}
   </>;
 }

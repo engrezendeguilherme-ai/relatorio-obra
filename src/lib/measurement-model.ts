@@ -17,6 +17,19 @@ export function newMeasurement(): Measurement {
 export function newService(): MeasurementService {
   return { id: crypto.randomUUID(), group: '', code: '', description: '', unit: 'm²', contracted: 0, price: 0, previous: 0, period: 0, notes: '', photos: [] };
 }
+/** Reuse labels from the account's saved bulletins without changing historical services. */
+export function measurementSuggestions(measurements: Measurement[]) {
+  function labels(key: 'group' | 'description') {
+    const unique = new Map<string, string>();
+    for (const m of measurements) for (const s of m.services) {
+      const value = s[key].trim();
+      const identity = value.toLocaleLowerCase('pt-BR');
+      if (value && !unique.has(identity)) unique.set(identity, value);
+    }
+    return [...unique.values()].sort((a, b) => a.localeCompare(b, 'pt-BR'));
+  }
+  return { groups: labels('group'), descriptions: labels('description') };
+}
 /** Adapt service locations to the shared zoomable plan and document renderer. */
 export function measurementPieces(m: Measurement): Piece[] {
   return m.services.map((s, index) => ({ id: s.id, segmentId: 'measurement', code: s.code || String(index + 1), name: s.description, location: '', condition: '', quantity: s.period, notes: s.notes, issues: [], photos: s.photos, marker: s.marker ?? null }));

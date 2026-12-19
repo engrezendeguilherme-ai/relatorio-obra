@@ -1,7 +1,20 @@
 import { describe, expect, it } from 'vitest';
-import { measurementPieces, removeMeasurementPlan, measurementTotals, newMeasurement, newService, nextMeasurement, serviceTotals, validateMeasurement, validateService } from '@/lib/measurement-model';
+import { measurementSuggestions, measurementPieces, removeMeasurementPlan, measurementTotals, newMeasurement, newService, nextMeasurement, serviceTotals, validateMeasurement, validateService } from '@/lib/measurement-model';
 
 describe('Medição de serviços', () => {
+  it('reúne grupos e descrições de todos os boletins sem vazios ou duplicatas', () => {
+    const measurements = [
+      { ...newMeasurement(), services: [{ ...newService(), group: ' Casa de Força ', description: 'Pintura' }, newService()] },
+      { ...newMeasurement(), services: [{ ...newService(), group: 'casa de força', description: ' pintura ' }, { ...newService(), group: 'Outros', description: 'Alvenaria' }] },
+    ];
+    const original = structuredClone(measurements);
+    expect(measurementSuggestions(measurements)).toEqual({ groups: ['Casa de Força', 'Outros'], descriptions: ['Alvenaria', 'Pintura'] });
+    expect(measurements).toEqual(original);
+    measurements[1]!.services.push({ ...newService(), group: 'Cobertura', description: 'Soldagem' });
+    expect(measurementSuggestions(measurements).descriptions).toContain('Soldagem');
+    expect(measurementSuggestions(measurements).groups).toContain('Cobertura');
+    expect(measurementSuggestions([])).toEqual({ groups: [], descriptions: [] });
+  });
   it('permite serviços sem planta e mantém localização separada dos valores', () => {
     const m = { ...newMeasurement(), services: [{ ...newService(), description: 'Pintura', code: '1.01', period: 10 }] };
     expect(measurementPieces(m)[0]?.marker).toBeNull();
