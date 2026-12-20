@@ -1,3 +1,4 @@
+import { fitPhoto, photoDimensions } from './photo-layout';
 import { planWithMarkers } from './plan-files';
 import { annotatedMap } from './photo-shapes';
 import { consolidatedIssues, countSeverity, criticalBySegment, DEFAULT_APP_NAME, figureLabel, figureNumbers, formatDate, groupBySegment, segmentStats, SEVERITIES, type Piece, type Report, type ReportFilter, type SegmentGroup } from './report-model';
@@ -112,10 +113,10 @@ export async function buildPdf(report: Report, filter: ReportFilter) {
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(13); pdf.setTextColor(...ink); pdf.text(value, x + 3, by + 12);
     });
     y += Math.ceil(boxes.length / 3) * 15 + 10;
-    for (const piece of g.pieces) renderPiece(piece, c);
+    for (const piece of g.pieces) await renderPiece(piece, c);
   }
 
-  function renderPiece(piece: Piece, color: RGB) {
+  async function renderPiece(piece: Piece, color: RGB) {
     ensure(60);
     toc.push({ kind: 'piece', label: piece.code, code: piece.code, name: piece.name, location: piece.location, condition: piece.condition, issues: piece.issues.length, page: pdf.getNumberOfPages() });
     pdf.setFillColor(...color); pdf.rect(margin, y - 4.5, 1.6, 7, 'F');
@@ -133,13 +134,15 @@ export async function buildPdf(report: Report, filter: ReportFilter) {
     for (const photo of piece.photos) {
       const caption = pdf.splitTextToSize(figureLabel(figures.get(photo.id)!, photo.caption), width) as string[];
       const capH = caption.length * 4.5 + 8;
-      let h = Math.min(108, width * photo.height / photo.width);
+      const data = marked.get(photo.id) ?? photo.data;
+      const dimensions = await photoDimensions(data);
+      let h = fitPhoto(dimensions.width, dimensions.height, width, 108).height;
       const room = bottom - y - capH;
       if (h > room && room >= 65) h = room;
-      const w = h * photo.width / photo.height;
+      const w = h * dimensions.width / dimensions.height;
       const x = margin + (width - w) / 2;
       ensure(h + capH);
-      pdf.addImage(marked.get(photo.id) ?? photo.data, 'JPEG', x, y, w, h);
+      pdf.addImage(data, 'JPEG', x, y, w, h);
       pdf.setDrawColor(198, 205, 214); pdf.setLineWidth(.3); pdf.rect(x, y, w, h);
       pdf.setFont('helvetica', 'bold'); pdf.setFontSize(9); pdf.setTextColor(...ink); pdf.text(caption, margin + width / 2, y + h + 5, { align: 'center' });
       y += h + capH + 6;
@@ -259,8 +262,10 @@ export async function generateWord(report: Report, filter: ReportFilter): Promis
       if (piece.notes) children.push(para(''), para('Observações', true), para(piece.notes));
       if (piece.issues.length) { children.push(para(''), para('Apontamentos', true)); for (const i of piece.issues) children.push(new Paragraph({ children: [new TextRun({ text: `${i.severity.toUpperCase()}  `, bold: true, color: i.severity === 'Crítico' ? 'BE123C' : i.severity === 'Moderado' ? 'C2410C' : 'B7791F' }), new TextRun(i.description)] })); }
       for (const photo of piece.photos) {
-        const scale = Math.min(590 / photo.width, 440 / photo.height);
-        const w = Math.round(photo.width * scale), h = Math.round(photo.height * scale), dxa = w * 15;
+        const data = marked.get(photo.id) ?? photo.data;
+        const dimensions = await photoDimensions(data);
+        const fitted = fitPhoto(dimensions.width, dimensions.height, 590, 440);
+        const w = Math.round(fitted.width), h = Math.round(fitted.height), dxa = w * 15;
         const line = { style: d.BorderStyle.SINGLE, size: 6, color: 'C6CDD6' };
         const off = { style: d.BorderStyle.NONE, size: 0, color: 'FFFFFF' };
         const noBorder = { top: off, bottom: off, left: off, right: off, insideHorizontal: off, insideVertical: off };

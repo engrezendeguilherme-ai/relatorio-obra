@@ -1,4 +1,5 @@
 # Relatórios de peças
+- [ ] Respeitar o formato real das fotos nos documentos e orientar páginas fotográficas da medição automaticamente; verificar downloads.
 - [x] Melhorar Excel da medição seguindo a base, manter fórmulas e verificar recálculo e layout do download.
 - [x] Adicionar plantas aos boletins e marcação opcional por serviço, com visualização e exportação.
 - [x] Conferir pins, persistência e documentos no computador e celular.

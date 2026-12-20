@@ -1,5 +1,6 @@
+import { rotatePhoto } from '@/lib/photo-layout';
 import { useRef, useState } from 'react';
-import { Camera, Loader2, MapPin, Plus, Trash2, Upload } from 'lucide-react';
+import { Camera, Loader2, MapPin, Plus, RotateCw, Trash2, Upload } from 'lucide-react';
 import { toast } from 'sonner';
 import { Button } from './ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './ui/dialog';
@@ -32,6 +33,13 @@ export function MeasurementServiceEditor({ service, onChange, onClose, plans = [
     setBusy(true);
     try { for (const f of list) { const p = await compressPhoto(f); await onChange(s => ({ ...s, photos: [...s.photos, p] })); } }
     catch { toast.error('Não foi possível anexar uma foto. Confira o formato e o espaço disponível no aparelho.'); }
+    finally { setBusy(false); }
+  }
+  async function turnPhoto(id: string) {
+    const photo = service.photos.find(p => p.id === id); if (!photo || busy) return;
+    setBusy(true);
+    try { const rotated = await rotatePhoto(photo); await onChange(s => ({ ...s, photos: s.photos.map(p => p.id === id ? { ...p, data: rotated.data, width: rotated.width, height: rotated.height, ...(rotated.shapes ? { shapes: rotated.shapes } : {}) } : p) })); }
+    catch { toast.error('Não foi possível girar a foto. Tente novamente.'); }
     finally { setBusy(false); }
   }
   return <Dialog open onOpenChange={open => { if (!open && !busy) onClose(); }}><DialogContent className="measurement-service-dialog"><DialogHeader><DialogTitle>Serviço da medição</DialogTitle><DialogDescription>Alterações e fotos são salvas automaticamente. Você pode adicionar as legendas depois.</DialogDescription></DialogHeader>
@@ -78,7 +86,7 @@ export function MeasurementServiceEditor({ service, onChange, onClose, plans = [
     <input ref={files} type="file" accept="image/*" multiple hidden aria-label="Fotos do serviço" onChange={e => { void photos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
     <input ref={capture} type="file" accept="image/*" capture="environment" hidden aria-label="Foto pela câmera do aparelho" onChange={e => { void photos(Array.from(e.target.files ?? [])); e.target.value = ''; }} />
     {camera && <ContinuousCamera onPhoto={async f => { const p = await compressPhoto(f); await onChange(s => ({ ...s, photos: [...s.photos, p] })); }} onClose={() => setCamera(false)} onFallback={() => { setCamera(false); capture.current?.click(); }} />}
-    <div className="measurement-photos">{service.photos.map((p, index) => <figure key={p.id}><img src={p.data} alt={p.caption || `Foto ${index + 1} do serviço`} width={p.width} height={p.height} loading="lazy" /><label className="field">Legenda da foto {index + 1}<input value={p.caption} onChange={e => { const caption = e.target.value; void onChange(s => ({ ...s, photos: s.photos.map(f => f.id === p.id ? { ...f, caption } : f) })).catch(() => {}); }} /></label><Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Excluir foto ${index + 1}`} onClick={() => { if (window.confirm('Excluir esta foto da medição?')) void onChange(s => ({ ...s, photos: s.photos.filter(f => f.id !== p.id) })).catch(() => {}); }}><Trash2 />Excluir foto</Button></figure>)}</div>
+    <div className="measurement-photos">{service.photos.map((p, index) => <figure key={p.id}><img src={p.data} alt={p.caption || `Foto ${index + 1} do serviço`} width={p.width} height={p.height} loading="lazy" /><label className="field">Legenda da foto {index + 1}<input value={p.caption} onChange={e => { const caption = e.target.value; void onChange(s => ({ ...s, photos: s.photos.map(f => f.id === p.id ? { ...f, caption } : f) })).catch(() => {}); }} /></label><Button type="button" size="sm" variant="outline" disabled={busy} aria-label={`Girar foto ${index + 1}`} onClick={() => void turnPhoto(p.id)}><RotateCw />Girar foto</Button><Button type="button" size="sm" variant="ghost" disabled={busy} aria-label={`Excluir foto ${index + 1}`} onClick={() => { if (window.confirm('Excluir esta foto da medição?')) void onChange(s => ({ ...s, photos: s.photos.filter(f => f.id !== p.id) })).catch(() => {}); }}><Trash2 />Excluir foto</Button></figure>)}</div>
     {showError && validation && <p role="alert" className="form-error">{validation}</p>}
     <div className="dialog-actions"><Button type="button" variant="outline" disabled={busy} onClick={onClose}>Fechar</Button><Button type="button" disabled={busy} onClick={() => { setShowError(true); if (!validation) onClose(); }}>Concluir serviço</Button></div>
   </DialogContent></Dialog>;

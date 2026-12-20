@@ -24,6 +24,17 @@ export function ContinuousCamera({ onPhoto, onClose, onFallback }: { onPhoto: (f
     if (!v?.videoWidth || busy) return;
     setBusy(true);
     try {
+      // Native capture retains the camera's orientation metadata; compression decodes it afterwards.
+      const track = (v.srcObject as MediaStream | null)?.getVideoTracks()[0];
+      const NativeCapture = (window as unknown as { ImageCapture?: new (track: MediaStreamTrack) => { takePhoto(): Promise<Blob> } }).ImageCapture;
+      if (NativeCapture && track) {
+        let native: Blob | undefined;
+        try { native = await new NativeCapture(track).takePhoto(); } catch { /* Fall back to the displayed frame. */ }
+        if (native) {
+          await onPhoto(new File([native], `foto-${Date.now()}.jpg`, { type: native.type || 'image/jpeg' }));
+          setCount(n => n + 1); return;
+        }
+      }
       const canvas = document.createElement('canvas');
       const scale = Math.min(1, 1280 / v.videoWidth);
       canvas.width = Math.round(v.videoWidth * scale); canvas.height = Math.round(v.videoHeight * scale);

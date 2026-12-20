@@ -1,3 +1,4 @@
+import { fitPhoto, photoDimensions } from './photo-layout';
 import { calcLineQuantity, calcTotal, measurementPieces, measurementTotals, money, quantity, serviceTotals, signersOf, type Measurement, type MeasurementService } from './measurement-model';
 import { figureLabel, formatDate } from './report-model';
 import type { Feature } from 'write-excel-file/browser';
@@ -121,17 +122,20 @@ export async function measurementPdf(m: Measurement): Promise<Blob> {
   }
   let number = 0;
   for (const s of m.services) for (const p of s.photos) {
-    pdf.addPage('a4', 'portrait'); y = 18;
+    const dimensions = await photoDimensions(p.data);
+    pdf.addPage('a4', dimensions.width > dimensions.height ? 'landscape' : 'portrait'); y = 18;
+    const pageWidth = pdf.internal.pageSize.getWidth(), pageHeight = pdf.internal.pageSize.getHeight();
+    const photoWidth = pageWidth - 30;
     text(`B.M. ${m.number} — ${m.work}`, 12, true); text(`${s.group} | ${s.code} — ${s.description}`, 11, true);
     if (s.notes) text(`Observações: ${s.notes}`, 9);
     const label = figureLabel(++number, p.caption);
     pdf.setFont('helvetica', 'bold'); pdf.setFontSize(10);
-    const caption = pdf.splitTextToSize(label, 180) as string[];
-    const room = Math.max(20, 275 - y - caption.length * 5 - 8);
-    const scale = Math.min(180 / p.width, room / p.height), w = p.width * scale, h = p.height * scale;
-    const x = (210 - w) / 2;
+    const caption = pdf.splitTextToSize(label, photoWidth) as string[];
+    const room = Math.max(20, pageHeight - 22 - y - caption.length * 5 - 8);
+    const { width: w, height: h } = fitPhoto(dimensions.width, dimensions.height, photoWidth, room);
+    const x = (pageWidth - w) / 2;
     pdf.addImage(p.data, 'JPEG', x, y, w, h); pdf.setDrawColor(180, 190, 203); pdf.setLineWidth(.2); pdf.rect(x, y, w, h);
-    y += h + 6; pdf.text(caption, 105, y, { align: 'center' });
+    y += h + 6; pdf.text(caption, pageWidth / 2, y, { align: 'center' });
   }
   for (let i = 1; i <= pdf.getNumberOfPages(); i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setFont('helvetica', 'normal'); pdf.text(`B.M. ${m.number} · Página ${i} de ${pdf.getNumberOfPages()}`, 12, pdf.internal.pageSize.getHeight() - 7); }
   return pdf.output('blob');
